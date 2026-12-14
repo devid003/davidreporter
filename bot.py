@@ -1,4 +1,6 @@
 import os
+import asyncio
+from aiohttp import web
 import re
 import sqlite3
 from datetime import datetime, timezone
@@ -224,7 +226,33 @@ async def help_cmd(ctx):
         return
     await ctx.reply("`.profile USER_ID` — profile report\n`.report USER_ID reason` — create a local evidence record (not auto-submitted)\n`.reportview R-000001` — view a report record\n`.history USER_ID` — bot-observed name history\n`.audit` — recent owner command audit", mention_author=False)
 
-if not TOKEN or OWNER_ID == 0:
-    print("Set DISCORD_TOKEN and OWNER_ID environment variables before running.")
-else:
-    bot.run(TOKEN)
+
+async def health(request):
+    return web.json_response({"status": "ok", "service": "davidreporter"})
+
+
+async def main():
+    if not TOKEN or OWNER_ID == 0:
+        raise RuntimeError("Missing DISCORD_TOKEN or OWNER_ID")
+
+    app = web.Application()
+    app.router.add_get("/", health)
+    app.router.add_get("/health", health)
+
+    runner = web.AppRunner(app)
+    await runner.setup()
+
+    port = int(os.getenv("PORT", "10000"))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+    print(f"HTTP health server listening on port {port}")
+
+    try:
+        await bot.start(TOKEN)
+    finally:
+        await bot.close()
+        await runner.cleanup()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
